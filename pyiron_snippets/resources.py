@@ -9,7 +9,7 @@ import os.path
 import re
 import warnings
 from abc import ABC, abstractmethod
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator
 from fnmatch import fnmatch
 from glob import glob
 from typing import Any, Self
@@ -165,7 +165,7 @@ class ResourceResolver(AbstractResolver):
     Search results can be restricted by passing a (list of) globs.  If a list is given, entries matching at least one of
     them are returned.
 
-    >>> res = ResourceResolver(..., "lammps")  # doctest: +SKIP
+    >>> res = ResourceResolver(["/my/resources"], "lammps")
     >>> res.list() # doctest: +SKIP
     [
         "bin",
@@ -188,14 +188,18 @@ class ResourceResolver(AbstractResolver):
             module (str or os.PathLike): name of the module
             *subdirs (str or os.PathLike): additional sub directories to descend into
         """
-        if isinstance(resource_paths, (str, bytes, os.PathLike)) or not isinstance(
+        if isinstance(resource_paths, (str, os.PathLike)):
+            raise TypeError(
+                f"resource_paths must be an iterable of paths, not {type(resource_paths).__name__}! "
+                "Wrap a single path in a list."
+            )
+        if isinstance(resource_paths, bytes) or not isinstance(
             resource_paths, Iterable
         ):
             raise TypeError(
                 f"resource_paths must be an iterable of paths, not {type(resource_paths).__name__}!"
             )
-        if not isinstance(resource_paths, Sequence):
-            resource_paths = tuple(resource_paths)
+        resource_paths = tuple(resource_paths)
         for path in resource_paths:
             if not isinstance(path, (str, os.PathLike)):
                 raise TypeError(
@@ -242,7 +246,7 @@ class ExecutableResolver(AbstractResolver):
     Except on windows results are filtered to make sure all returned scripts have the executable bit set.
     When the bit is not set, a warning is printed.
 
-    >>> exe = ExecutableResolver(..., "lammps")  # doctest: +SKIP
+    >>> exe = ExecutableResolver(["/my/resources"], "lammps")
     >>> exe.list() # doctest: +SKIP
     [
         ('v1', '/my/resources/lammps/bin/run_lammps_v1.sh),
@@ -264,14 +268,14 @@ class ExecutableResolver(AbstractResolver):
         self,
         resource_paths: Iterable[str | os.PathLike[str]],
         code: str,
-        module: str | None = None,
+        module: str | os.PathLike[str] | None = None,
         suffix: str | None = EXE_SUFFIX,
     ):
         """
         Args:
             resource_paths (iterable of str or os.PathLike): base paths for resource locations
             code (str): name of the simulation code
-            module (str): name of the module the code is part of, same as `code` by default
+            module (str or os.PathLike, optional): name of the module the code is part of, same as `code` by default
             suffix (str, optional): file ending; if `None`, 'bat' on Windows 'sh' elsewhere
         """
         if not isinstance(code, str):
@@ -282,8 +286,6 @@ class ExecutableResolver(AbstractResolver):
             raise TypeError(f"suffix must be str or None, not {type(suffix).__name__}!")
         if module is None:
             module = code
-        elif not isinstance(module, str):
-            raise TypeError(f"module must be str or None, not {type(module).__name__}!")
         self._regex = re.compile(f"run_{code}_(.*)\\.{suffix}$")
         self._glob = f"run_{code}_*.{suffix}"
         self._resolver = ResourceResolver(
